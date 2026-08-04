@@ -1,0 +1,13 @@
+name: cnsi-proteomics
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - numpy=1.26
+  - pandas=2.2
+  - scikit-learn=1.5
+  - pyyaml=6.0
+  - pip
+  - pip:
+      - catboost==1.2.7
+

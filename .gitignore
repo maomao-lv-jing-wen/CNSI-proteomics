@@ -1,0 +1,26 @@
+# Sensitive or non-portable inputs
+data/private/
+data/raw/
+data/processed/
+data/example/*.csv
+*.raw
+*.wiff
+*.d
+
+# Generated results and notebooks
+results/
+outputs/
+*.html
+
+# Python and notebook caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Local environments and editor settings
+.venv/
+env/
+.env
+.vscode/
+.idea/
