@@ -1,5 +1,7 @@
-# Public reference configuration. Confirm against the archived analysis commit
-# before using this file for a manuscript-specific rerun.
+# Manuscript-aligned public configuration.
+# This file records the analytical design reported in the Methods. It contains
+# no study data, final feature list, trained model, sample identifier, or result.
+
 metadata_columns:
   - sample_id
   - cohort
@@ -9,23 +11,59 @@ positive_label: CNSI
 development_cohort: discovery
 validation_cohort: validation
 
-preprocessing:
-  maximum_feature_missingness: 0.50
-  knn_neighbors: 5
+data_partition:
+  training_fraction: 0.80
+  holdout_fraction: 0.20
+  split_method: stratified
+  external_validation: held_out_from_all_training_and_tuning
+
+proteomics_preprocessing:
+  minimum_valid_fraction: 0.50
+  missing_value_imputation: KNN
   log2_transform: true
 
-validation:
+clinical_preprocessing:
+  maximum_variable_missingness: 0.10
+  missing_value_imputation: MICE_in_R
+  categorical_encoding: one_hot
+  continuous_scaling: z_score
+  maximum_vif: 10
+
+feature_selection:
+  selector: XGBoost
+  hyperparameter_optimization: Optuna
+  optimization_trials: 30
+  optimization_cv_folds: 3
+  outer_cv_folds: 5
+  rfecv_folds: 5
+  repeated_random_seeds: 200
+  fold_stability_threshold: 0.80
+  seed_stability_threshold: 0.80
+  ranking_method: mean_absolute_SHAP
+  ranking_smoothing_seeds: [41, 42, 43]
+  cumulative_cv_folds: 5
+
+final_model:
+  algorithm: CatBoost
+  hyperparameter_optimization: Optuna_on_training_set
+  binary_threshold_cnsivsncsi: maximize_training_F1
+  binary_threshold_cnsivspi: training_specificity_0.90
+  multiclass_objective: MultiClassOneVsAll
+  multiclass_evaluation_metric: TotalF1
+
+# These fields are used only by the simulated-data installation check. They
+# are deliberately not presented as the locked study-specific tuned parameters.
+demo_runtime:
+  knn_neighbors: 5
   outer_folds: 5
   inner_folds: 3
-  repeated_seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-  feature_count_grid: [3, 5, 7, 9, 12, 15]
+  repeated_seeds: [1, 2, 3, 4, 5]
   stability_threshold: 0.80
-
-catboost:
-  iterations: 350
-  learning_rate: 0.04
-  depth: 4
-  l2_leaf_reg: 5.0
-  random_strength: 0.5
-  thread_count: 4
-
+  feature_count_grid: [3, 5, 7, 9, 12, 15]
+  catboost:
+    iterations: 350
+    learning_rate: 0.04
+    depth: 4
+    l2_leaf_reg: 5.0
+    random_strength: 0.5
+    thread_count: 4

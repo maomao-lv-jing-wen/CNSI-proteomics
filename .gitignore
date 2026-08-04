@@ -2,7 +2,7 @@
 data/private/
 data/raw/
 data/processed/
-data/example/*.csv
+data/example/*.generated.csv
 *.raw
 *.wiff
 *.d
@@ -10,6 +10,7 @@ data/example/*.csv
 # Generated results and notebooks
 results/
 outputs/
+figures/
 *.html
 
 # Python and notebook caches

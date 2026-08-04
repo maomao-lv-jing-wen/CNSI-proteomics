@@ -53,7 +53,7 @@ def validate_input(frame: pd.DataFrame, cfg: dict) -> tuple[pd.DataFrame, list[s
 
 
 def make_model(cfg: dict, seed: int) -> CatBoostClassifier:
-    params = cfg["catboost"]
+    params = cfg["demo_runtime"]["catboost"]
     return CatBoostClassifier(
         loss_function="Logloss",
         eval_metric="AUC",
@@ -71,14 +71,14 @@ def make_model(cfg: dict, seed: int) -> CatBoostClassifier:
 
 
 def fit_preprocess(train: pd.DataFrame, test: pd.DataFrame, features: list[str], cfg: dict) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
-    max_missingness = float(cfg["preprocessing"]["maximum_feature_missingness"])
+    max_missingness = 1.0 - float(cfg["proteomics_preprocessing"]["minimum_valid_fraction"])
     retained = train[features].isna().mean().loc[lambda x: x <= max_missingness].index.tolist()
     if len(retained) < 3:
         raise ValueError("Fewer than three protein features remain after training-only missingness filtering.")
-    imputer = KNNImputer(n_neighbors=int(cfg["preprocessing"]["knn_neighbors"]), weights="distance")
+    imputer = KNNImputer(n_neighbors=int(cfg["demo_runtime"]["knn_neighbors"]), weights="distance")
     x_train = pd.DataFrame(imputer.fit_transform(train[retained]), columns=retained, index=train.index)
     x_test = pd.DataFrame(imputer.transform(test[retained]), columns=retained, index=test.index)
-    if cfg["preprocessing"].get("log2_transform", True):
+    if cfg["proteomics_preprocessing"].get("log2_transform", True):
         minimum = x_train.where(x_train > 0).min().min()
         pseudocount = float(minimum / 2) if np.isfinite(minimum) and minimum > 0 else 1e-6
         x_train = np.log2(x_train.clip(lower=0) + pseudocount)
@@ -87,7 +87,7 @@ def fit_preprocess(train: pd.DataFrame, test: pd.DataFrame, features: list[str],
 
 
 def rank_by_inner_shap(train: pd.DataFrame, y: np.ndarray, features: list[str], cfg: dict, seed: int) -> list[str]:
-    folds = StratifiedKFold(n_splits=int(cfg["validation"]["inner_folds"]), shuffle=True, random_state=seed)
+    folds = StratifiedKFold(n_splits=int(cfg["demo_runtime"]["inner_folds"]), shuffle=True, random_state=seed)
     importance = pd.Series(0.0, index=features)
     for fold, (train_idx, valid_idx) in enumerate(folds.split(train, y), start=1):
         x_train, x_valid, retained = fit_preprocess(train.iloc[train_idx], train.iloc[valid_idx], features, cfg)
@@ -100,8 +100,8 @@ def rank_by_inner_shap(train: pd.DataFrame, y: np.ndarray, features: list[str], 
 
 
 def choose_feature_count(train: pd.DataFrame, y: np.ndarray, features: list[str], ranked: list[str], cfg: dict, seed: int) -> int:
-    folds = StratifiedKFold(n_splits=int(cfg["validation"]["inner_folds"]), shuffle=True, random_state=seed + 1000)
-    candidates = [k for k in cfg["validation"]["feature_count_grid"] if k <= len(ranked)]
+    folds = StratifiedKFold(n_splits=int(cfg["demo_runtime"]["inner_folds"]), shuffle=True, random_state=seed + 1000)
+    candidates = [k for k in cfg["demo_runtime"]["feature_count_grid"] if k <= len(ranked)]
     if not candidates:
         candidates = [len(ranked)]
     scores: dict[int, list[float]] = {int(k): [] for k in candidates}
@@ -124,8 +124,8 @@ def choose_feature_count(train: pd.DataFrame, y: np.ndarray, features: list[str]
 def run_nested_cv(development: pd.DataFrame, features: list[str], cfg: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
     y = development["_target"].to_numpy()
     metrics, selections = [], []
-    outer_folds = int(cfg["validation"]["outer_folds"])
-    for seed in cfg["validation"]["repeated_seeds"]:
+    outer_folds = int(cfg["demo_runtime"]["outer_folds"])
+    for seed in cfg["demo_runtime"]["repeated_seeds"]:
         outer = StratifiedKFold(n_splits=outer_folds, shuffle=True, random_state=int(seed))
         for fold, (train_idx, test_idx) in enumerate(outer.split(development, y), start=1):
             train, test = development.iloc[train_idx], development.iloc[test_idx]
@@ -156,10 +156,10 @@ def main() -> None:
     metrics.to_csv(args.output / "outer_cv_metrics.csv", index=False)
     metrics.groupby("seed", as_index=False)[["auroc", "average_precision"]].agg(["mean", "std"]).to_csv(args.output / "nested_cv_summary.csv")
     frequency = selections.value_counts("feature").rename("selection_count").reset_index()
-    frequency["selection_frequency"] = frequency["selection_count"] / (len(cfg["validation"]["repeated_seeds"]) * int(cfg["validation"]["outer_folds"]))
+    frequency["selection_frequency"] = frequency["selection_count"] / (len(cfg["demo_runtime"]["repeated_seeds"]) * int(cfg["demo_runtime"]["outer_folds"]))
     frequency = frequency.sort_values(["selection_frequency", "feature"], ascending=[False, True])
     frequency.to_csv(args.output / "feature_selection_frequency.csv", index=False)
-    stable = frequency.loc[frequency["selection_frequency"] >= float(cfg["validation"]["stability_threshold"]), "feature"].tolist()
+    stable = frequency.loc[frequency["selection_frequency"] >= float(cfg["demo_runtime"]["stability_threshold"]), "feature"].tolist()
     if len(stable) < 3:
         stable = frequency.head(3)["feature"].tolist()
     pd.DataFrame({"feature": stable}).to_csv(args.output / "final_selected_features.csv", index=False)
@@ -181,4 +181,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
